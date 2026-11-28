@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Głaskacz — Interaktywna Geometria Twarzy</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage" class="stage" aria-label="Interaktywna scena głaskania twarzy">
+    <!-- Subtle warm studio backdrop glow & dynamic head ground shadow -->
+    <div class="studio-glow" id="studioGlow"></div>
+    <div class="head-ground-shadow" id="headGroundShadow"></div>
+
+    <!-- WebGL Soft-Body Face Mesh Canvas -->
+    <canvas id="faceCanvas" class="layer-canvas"></canvas>
+
+    <!-- 2D Overlay for particles, subtle contact aura & wireframe optional helpers -->
+    <canvas id="fxCanvas" class="layer-canvas"></canvas>
+
+    <!-- Dynamic Articulated Cursor Hand -->
+    <div id="handCursor" class="hand-cursor is-hidden" aria-hidden="true">
+      <div class="hand-shadow" id="handShadow"></div>
+      <div class="hand-pivot" id="handPivot">
+        <!-- Mode 1: Open Petting Hand (Głaskanie) -->
+        <svg class="hand-svg hand-pet" viewBox="0 0 180 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="skinPalm" x1="30" y1="20" x2="150" y2="190" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFE0C6" />
+              <stop offset="48%" stop-color="#F6C39E" />
+              <stop offset="100%" stop-color="#DFA079" />
+            </linearGradient>
+            <linearGradient id="skinFinger" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FFE6D0" />
+              <stop offset="60%" stop-color="#F5C09A" />
+              <stop offset="100%" stop-color="#E2A47E" />
+            </linearGradient>
+            <linearGradient id="skinThumb" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FFDFC4" />
+              <stop offset="100%" stop-color="#DD9D76" />
+            </linearGradient>
+            <linearGradient id="nailGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FFF5EE" stop-opacity="0.9" />
+              <stop offset="100%" stop-color="#F5C9B4" stop-opacity="0.65" />
+            </linearGradient>
+            <radialGradient id="knuckleShade" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#C97E58" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#C97E58" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Pinky finger -->
+          <g class="finger finger-pinky">
+            <path d="M126 98 C131 74, 141 58, 149 60 C157 62, 157 82, 149 108 Z" fill="url(#skinFinger)" stroke="#BA7D59" stroke-width="2" stroke-linejoin="round"/>
+            <ellipse cx="147" cy="67" rx="4.5" ry="6" transform="rotate(14 147 67)" fill="url(#nailGrad)"/>
+          </g>
+
+          <!-- Ring finger -->
+          <g class="finger finger-ring">
+            <path d="M104 86 C106 54, 114 30, 123 31 C132 32, 134 56, 128 92 Z" fill="url(#skinFinger)" stroke="#BA7D59" stroke-width="2" stroke-linejoin="round"/>
+            <ellipse cx="122" cy="40" rx="5.5" ry="7.2" transform="rotate(6 122 40)" fill="url(#nailGrad)"/>
+          </g>
+
+          <!-- Middle finger -->
+          <g class="finger finger-middle">
+            <path d="M80 82 C79 46, 84 18, 94 18 C104 18, 108 46, 105 86 Z" fill="url(#skinFinger)" stroke="#BA7D59" stroke-width="2" stroke-linejoin="round"/>
+            <ellipse cx="94" cy="28" rx="6" ry="7.8" fill="url(#nailGrad)"/>
+          </g>
+
+          <!-- Index finger -->
+          <g class="finger finger-index">
+            <path d="M56 90 C52 58, 54 32, 64 31 C74 30, 80 54, 81 86 Z" fill="url(#skinFinger)" stroke="#BA7D59" stroke-width="2" stroke-linejoin="round"/>
+            <ellipse cx="64.5" cy="40" rx="5.5" ry="7.4" transform="rotate(-7 64.5 40)" fill="url(#nailGrad)"/>
+          </g>
+
+          <!-- Palm + Wrist -->
+          <path class="palm-body" d="M55 86 C58 76, 126 78, 136 92 C148 106, 146 138, 132 160 C123 173, 118 184, 117 195 L63 195 C61 182, 54 171, 46 156 C38 140, 44 106, 55 86 Z" fill="url(#skinPalm)" stroke="#BA7D59" stroke-width="2.2" stroke-linejoin="round"/>
+
+          <!-- Subtle back-of-hand / knuckle modeling -->
+          <ellipse cx="70" cy="94" rx="11" ry="6" fill="url(#knuckleShade)" />
+          <ellipse cx="93" cy="89" rx="11" ry="6" fill="url(#knuckleShade)" />
+          <ellipse cx="115" cy="93" rx="10" ry="6" fill="url(#knuckleShade)" />
+          <ellipse cx="133" cy="104" rx="9" ry="5.5" fill="url(#knuckleShade)" />
+          <path d="M68 122 C84 114, 108 116, 122 126" stroke="#D2906C" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+          <path d="M74 146 C89 140, 105 142, 116 148" stroke="#FFF1E6" stroke-width="3" stroke-linecap="round" opacity="0.38"/>
+
+          <!-- Thumb -->
+          <g class="finger finger-thumb">
+            <path d="M52 146 C36 135, 22 115, 24 102 C26 90, 39 92, 49 106 C56 115, 62 124, 65 134" fill="url(#skinThumb)" stroke="#BA7D59" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <ellipse cx="32" cy="103" rx="4.5" ry="6.2" transform="rotate(-32 32 103)" fill="url(#nailGrad)"/>
+          </g>
+        </svg>
+
+        <!-- Mode 2: Squish / Pinch Hand (Ugniatanie) -->
+        <svg class="hand-svg hand-squish" viewBox="0 0 180 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="skinSquish" x1="30" y1="30" x2="145" y2="185" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFE0C6" />
+              <stop offset="55%" stop-color="#F5BF98" />
+              <stop offset="100%" stop-color="#D99870" />
+            </linearGradient>
+          </defs>
+          <!-- Curled back fingers -->
+          <path d="M114 96 C128 84, 144 92, 140 112 C136 128, 124 134, 114 130 Z" fill="url(#skinSquish)" stroke="#B67855" stroke-width="2.2"/>
+          <path d="M98 84 C112 66, 132 72, 128 96 C124 112, 110 118, 98 112 Z" fill="url(#skinSquish)" stroke="#B67855" stroke-width="2.2"/>
+          <!-- Main cupping palm -->
+          <path d="M56 96 C64 76, 112 80, 126 104 C138 124, 134 156, 118 176 L114 195 L64 195 L58 168 C46 150, 44 122, 56 96 Z" fill="url(#skinSquish)" stroke="#B67855" stroke-width="2.2" stroke-linejoin="round"/>
+          <!-- Pincher Index -->
+          <g class="pinch-upper">
+            <path d="M68 96 C58 72, 64 48, 82 48 C96 48, 102 64, 96 86 C93 95, 84 96, 78 88 C74 82, 74 68, 82 66" fill="url(#skinSquish)" stroke="#B67855" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <!-- Pincher Thumb -->
+          <g class="pinch-lower">
+            <path d="M54 148 C34 134, 24 106, 36 90 C46 78, 64 84, 70 98 C74 108, 68 118, 58 114" fill="url(#skinSquish)" stroke="#B67855" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <path d="M74 128 C88 122, 102 126, 112 136" stroke="#C98560" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+        </svg>
+
+        <!-- Mode 3: Boop / Poke Finger (Szturchnięcie) -->
+        <svg class="hand-svg hand-boop" viewBox="0 0 180 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="skinBoop" x1="40" y1="20" x2="140" y2="190" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFE3CA" />
+              <stop offset="52%" stop-color="#F6C19B" />
+              <stop offset="100%" stop-color="#DC9C74" />
+            </linearGradient>
+          </defs>
+          <!-- Extended index finger pointing right at cursor hotspot -->
+          <g class="boop-finger">
+            <path d="M78 96 C76 58, 78 24, 90 22 C102 20, 105 56, 103 96 Z" fill="url(#skinBoop)" stroke="#B67855" stroke-width="2.2" stroke-linejoin="round"/>
+            <ellipse cx="90" cy="34" rx="6.2" ry="8" fill="#FFF3EB" opacity="0.8"/>
+          </g>
+          <!-- Curled remaining fingers -->
+          <path d="M102 98 C108 86, 122 86, 124 102 C126 116, 116 124, 104 120 Z" fill="url(#skinBoop)" stroke="#B67855" stroke-width="2.2"/>
+          <path d="M118 106 C126 96, 138 98, 138 114 C138 128, 128 134, 118 128 Z" fill="url(#skinBoop)" stroke="#B67855" stroke-width="2.2"/>
+          <path d="M128 118 C136 112, 146 116, 144 130 C142 142, 132 146, 124 140 Z" fill="url(#skinBoop)" stroke="#B67855" stroke-width="2.2"/>
+          <!-- Palm & wrist -->
+          <path d="M62 114 C62 96, 104 94, 124 114 C138 128, 138 158, 122 176 L118 195 L68 195 L62 172 C52 154, 54 130, 62 114 Z" fill="url(#skinBoop)" stroke="#B67855" stroke-width="2.2" stroke-linejoin="round"/>
+          <!-- Tucked thumb -->
+          <path d="M62 148 C48 136, 46 114, 62 106 C76 98, 92 108, 92 120 C92 130, 78 134, 68 130" fill="url(#skinBoop)" stroke="#B67855" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Floating HUD -->
+  <header class="hud-top">
+    <div class="brand-pill">
+      <span class="brand-dot"></span>
+      <div class="brand-text">
+        <h1>Głaskacz</h1>
+        <p>Ruszaj myszą by głaskać · Przytrzymaj LPM by mocniej docisnąć</p>
+      </div>
+    </div>
+
+    <div class="mood-pill" title="Poziom zadowolenia z głaskania">
+      <span class="mood-emoji" id="moodEmoji">🙂</span>
+      <div class="mood-info">
+        <div class="mood-header">
+          <span class="mood-label" id="moodLabel">Spokojny</span>
+          <span class="mood-count" id="petCount">0 głasków</span>
+        </div>
+        <div class="mood-bar">
+          <div class="mood-fill" id="moodFill"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Settings Popover -->
+  <aside class="settings-panel" id="settingsPanel" hidden>
+    <div class="settings-title">Fizyka geometrii twarzy</div>
+    <label class="slider-row">
+      <span>Miękkość skóry</span>
+      <strong id="valSoftness">100%</strong>
+      <input type="range" id="optSoftness" min="40" max="180" value="100" />
+    </label>
+    <label class="slider-row">
+      <span>Siła nacisku</span>
+      <strong id="valPressure">100%</strong>
+      <input type="range" id="optPressure" min="40" max="180" value="100" />
+    </label>
+    <label class="slider-row">
+      <span>Sprężystość</span>
+      <strong id="valBounce">100%</strong>
+      <input type="range" id="optBounce" min="40" max="170" value="100" />
+    </label>
+    <label class="toggle-row">
+      <span>Automatyczne głaskanie bez klikania</span>
+      <input type="checkbox" id="optHoverPet" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Rumieniec zadowolenia</span>
+      <input type="checkbox" id="optBlush" checked />
+    </label>
+  </aside>
+
+  <!-- Bottom Interactive Dock -->
+  <nav class="dock" aria-label="Narzędzia interakcji">
+    <div class="dock-group" role="radiogroup" aria-label="Tryb dłoni">
+      <button class="dock-btn is-active" data-mode="pet" title="Delikatne głaskanie i ugłaskiwanie (1)">
+        <span class="btn-icon">🤚</span>
+        <span>Głaskanie</span>
+      </button>
+      <button class="dock-btn" data-mode="squish" title="Głębokie ugniatanie policzków i uszu (2)">
+        <span class="btn-icon">🤏</span>
+        <span>Ugniatanie</span>
+      </button>
+      <button class="dock-btn" data-mode="boop" title="Sprężyste szturchnięcie w nos lub policzek (3)">
+        <span class="btn-icon">👆</span>
+        <span>Boop</span>
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <div class="dock-group">
+      <button class="dock-btn icon-only" id="btnWireframe" title="Pokaż deformowaną siatkę 3D twarzy (M)">
+        <span class="btn-icon">🕸️</span>
+        <span>Siatka 3D</span>
+      </button>
+      <button class="dock-btn icon-only" id="btnSound" title="Dźwięk głaskania (S)">
+        <span class="btn-icon" id="soundIcon">🔇</span>
+        <span>Dźwięk</span>
+      </button>
+      <button class="dock-btn icon-only" id="btnSettings" title="Ustawienia fizyki">
+        <span class="btn-icon">⚙️</span>
+        <span>Fizyka</span>
+      </button>
+      <label class="dock-btn icon-only" title="Wgraj inne zdjęcie twarzy">
+        <span class="btn-icon">🖼️</span>
+        <span>Zdjęcie</span>
+        <input type="file" id="fileInput" accept="image/*" hidden />
+      </label>
+      <button class="dock-btn icon-only" id="btnReset" title="Zresetuj geometrię (R)">
+        <span class="btn-icon">↺</span>
+        <span>Reset</span>
+      </button>
+    </div>
+  </nav>
+
+  <script src="face-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
