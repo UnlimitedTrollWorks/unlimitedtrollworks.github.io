@@ -397,25 +397,31 @@
 
         this.baseZ[idx] = z;
 
-        // Anatomical softness: cheeks, ears, nose tip & chin deform more luxuriously
-        let soft = 0.86;
-        // Soft squishy cheeks
-        soft += gauss(nx, ny, -0.48, 0.18, 0.30, 0.28) * 0.55;
-        soft += gauss(nx, ny, 0.48, 0.18, 0.30, 0.28) * 0.55;
-        // Wiggly ears on outer flanks
-        soft += gauss(nx, ny, -0.92, 0.16, 0.20, 0.26) * 0.65;
-        soft += gauss(nx, ny, 0.92, 0.16, 0.20, 0.26) * 0.65;
-        // Bouncy nose tip
-        soft += gauss(nx, ny, 0.0, 0.09, 0.16, 0.16) * 0.38;
-        // Scritchable chin & lower jaw
-        soft += gauss(nx, ny, 0.0, 0.72, 0.42, 0.26) * 0.34;
-        // Firmer cranium/forehead (transmits more force to whole-head squish instead)
-        soft -= gauss(nx, ny, 0.0, -0.58, 0.55, 0.32) * 0.20;
-        // Slight protection on eyes so eyelids compress softly without tearing
-        soft -= gauss(nx, ny, -0.32, -0.17, 0.15, 0.10) * 0.22;
-        soft -= gauss(nx, ny, 0.32, -0.17, 0.15, 0.10) * 0.22;
+        // Anatomical bone vs. soft-tissue map:
+        // Cranium, forehead, brow & nasal bridge sit over solid bone (very low local deform);
+        // Cheeks, mouth corners, lower jaw, nose tip & ears carry real soft tissue / cartilage give.
+        let soft = 0.20;
+        // Soft buccal cheeks (primary soft tissue on a human face)
+        soft += gauss(nx, ny, -0.46, 0.22, 0.27, 0.27) * 0.78;
+        soft += gauss(nx, ny, 0.46, 0.22, 0.27, 0.27) * 0.78;
+        // Lower cheeks / mouth-corner muscle compliance
+        soft += gauss(nx, ny, -0.28, 0.42, 0.22, 0.18) * 0.34;
+        soft += gauss(nx, ny, 0.28, 0.42, 0.22, 0.18) * 0.34;
+        // Chin pad & lower jaw skin
+        soft += gauss(nx, ny, 0.0, 0.70, 0.34, 0.20) * 0.38;
+        // Flexible nose tip cartilage (bridge above stays bony)
+        soft += gauss(nx, ny, 0.0, 0.11, 0.13, 0.12) * 0.42;
+        // Ear cartilage on flanks
+        soft += gauss(nx, ny, -0.90, 0.16, 0.18, 0.24) * 0.56;
+        soft += gauss(nx, ny, 0.90, 0.16, 0.18, 0.24) * 0.56;
+        // Subtle brow/scalp skin glide (tight over frontal bone)
+        soft += gauss(nx, ny, 0.0, -0.44, 0.46, 0.24) * 0.06;
+        // Protect orbital area & upper nasal bridge so eyes never melt or smear
+        soft *= 1.0 - gauss(nx, ny, -0.32, -0.17, 0.17, 0.11) * 0.58;
+        soft *= 1.0 - gauss(nx, ny, 0.32, -0.17, 0.17, 0.11) * 0.58;
+        soft *= 1.0 - gauss(nx, ny, 0.0, -0.08, 0.11, 0.14) * 0.45;
 
-        this.softness[idx] = Math.max(0.45, Math.min(1.65, soft));
+        this.softness[idx] = Math.max(0.14, Math.min(1.05, soft));
       }
     }
 
@@ -449,44 +455,46 @@
       return (a00 * (1 - fx) + a10 * fx) * (1 - fy) + (a01 * (1 - fx) + a11 * fx) * fy;
     }
 
-    // Apply instantaneous boop impulse on click in 'boop' mode
+    // Apply localized fingertip boop impulse on click in 'boop' mode
     triggerBoopImpulse(localX, localY, strength = 1.0) {
-      const radius = 0.26;
+      const radius = 0.18;
       const inv2R2 = 1 / (2 * radius * radius);
       for (let idx = 0; idx < VERT_COUNT; idx++) {
         const rx = this.restX[idx] - localX;
         const ry = this.restY[idx] - localY;
         const d2 = rx * rx + ry * ry;
-        if (d2 > radius * radius * 5.5) continue;
+        if (d2 > radius * radius * 5.0) continue;
         const w = Math.exp(-d2 * inv2R2) * this.softness[idx] * state.softnessScale;
         const dist = Math.sqrt(d2) + 1e-4;
-        // Deep inward boop + subtle radial wave ring
-        this.vz[idx] -= 3.6 * w * strength;
-        const ring = Math.exp(-Math.pow((dist - radius * 0.7) / (radius * 0.45), 2));
-        this.vx[idx] += (rx / dist) * ring * 1.15 * strength * this.softness[idx];
-        this.vy[idx] += (ry / dist) * ring * 1.15 * strength * this.softness[idx];
+        // Crisp localized skin/cartilage indent without jelly ringing
+        this.vz[idx] -= 1.65 * w * strength;
+        const ring = Math.exp(-Math.pow((dist - radius * 0.65) / (radius * 0.45), 2));
+        this.vx[idx] += (rx / dist) * ring * 0.36 * strength * this.softness[idx];
+        this.vy[idx] += (ry / dist) * ring * 0.36 * strength * this.softness[idx];
       }
-      // Subtle head recoil
-      this.rig.vty += localY * 0.55 * strength;
-      this.rig.vtx -= localX * 0.45 * strength;
-      this.rig.vsquash += 0.7 * strength;
+      // Subtle realistic head recoil on neck
+      this.rig.vty += localY * 0.18 * strength;
+      this.rig.vtx -= localX * 0.16 * strength;
+      this.rig.vpitch -= localY * 0.28 * strength;
+      this.rig.vyaw -= localX * 0.28 * strength;
     }
 
     step(dt, contact) {
-      const substeps = 2;
+      const substeps = 3;
       const h = Math.min(dt, 0.033) / substeps;
 
-      // Physics parameters scaled by user settings
+      // Firm, critically-damped human facial tissue biomechanics
       const bounce = state.bounceScale;
       const softMult = state.softnessScale;
       const pressMult = state.pressureScale;
 
-      const kHomeXY = (56 + 22 * bounce) / (0.45 + 0.55 * softMult);
-      const kHomeZ = (72 + 24 * bounce) / (0.5 + 0.5 * softMult);
-      const kNeighborXY = 260 / (0.55 + 0.45 * softMult);
-      const kNeighborZ = 210 / (0.55 + 0.45 * softMult);
-      const dampingXY = 9.2 - (bounce - 1.0) * 3.4;
-      const dampingZ = 10.5 - (bounce - 1.0) * 3.2;
+      const kHomeXY = (165 + 45 * bounce) / (0.35 + 0.65 * softMult);
+      const kHomeZ = (210 + 50 * bounce) / (0.40 + 0.60 * softMult);
+      const kNeighborXY = 360 / (0.50 + 0.50 * softMult);
+      const kNeighborZ = 280 / (0.50 + 0.50 * softMult);
+      // Near-critical viscoelastic damping (eliminates gelatinous jello wobble)
+      const dampingXY = Math.max(14.0, 26.5 - (bounce - 1.0) * 6.5);
+      const dampingZ = Math.max(15.0, 28.5 - (bounce - 1.0) * 6.5);
 
       // Build contact pads for multi-finger / palm tactile realism
       const pads = [];
@@ -502,18 +510,18 @@
         });
 
         if (state.mode === 'pet') {
-          // Broad warm palm + 4 gentle finger pads for realistic stroking waves
-          pads.push(toPad(0.0, -0.06, 0.26, 0.72));
-          pads.push(toPad(-0.11, 0.10, 0.13, 0.36));
-          pads.push(toPad(-0.03, 0.14, 0.13, 0.40));
-          pads.push(toPad(0.05, 0.13, 0.13, 0.38));
-          pads.push(toPad(0.12, 0.08, 0.12, 0.30));
+          // Broad natural palm + 4 fingertip pads (blended smoothly, capped at 1.0)
+          pads.push(toPad(0.0, -0.05, 0.24, 0.68));
+          pads.push(toPad(-0.10, 0.10, 0.11, 0.42));
+          pads.push(toPad(-0.03, 0.13, 0.11, 0.46));
+          pads.push(toPad(0.05, 0.12, 0.11, 0.44));
+          pads.push(toPad(0.11, 0.07, 0.10, 0.36));
         } else if (state.mode === 'squish') {
-          // Focused cupping palm + two pinch points
-          pads.push(toPad(0.0, 0.0, 0.28, 1.0));
+          // Focused cupping palm for controlled cheek kneading
+          pads.push(toPad(0.0, 0.0, 0.24, 1.0));
         } else {
           // Boop fingertip
-          pads.push(toPad(0.0, 0.0, 0.16, 1.0));
+          pads.push(toPad(0.0, 0.0, 0.14, 1.0));
         }
       }
 
@@ -522,7 +530,7 @@
         this.fy.fill(0);
         this.fz.fill(0);
 
-        // 1. Structural & Neighbor Elastic Coupling (smooth continuous skin membrane)
+        // 1. Structural & Neighbor Elastic Coupling (cohesive collagen-backed skin membrane)
         for (let j = 0; j < VERTS_PER_ROW; j++) {
           const row = j * VERTS_PER_ROW;
           for (let i = 0; i < VERTS_PER_ROW; i++) {
@@ -531,12 +539,14 @@
             const dyi = this.dy[idx];
             const dzi = this.dz[idx];
 
-            // Home restoring force + non-linear hyperelastic stiffening so skin never folds/tears
+            // Hyperelastic collagen stiffening: glides smoothly at small strain, resists hard past physiological limit
             const stretch2 = dxi * dxi + dyi * dyi;
-            const hyper = 1 + stretch2 * 26.0;
-            let fxi = -dxi * kHomeXY * hyper;
-            let fyi = -dyi * kHomeXY * hyper;
-            let fzi = -dzi * kHomeZ * (1 + dzi * dzi * 18.0);
+            const hyper = 1 + stretch2 * 185.0;
+            // Bony zones anchor much tighter to the underlying skull
+            const boneAnchor = 1.65 - 0.72 * Math.min(1.0, this.softness[idx]);
+            let fxi = -dxi * kHomeXY * boneAnchor * hyper;
+            let fyi = -dyi * kHomeXY * boneAnchor * hyper;
+            let fzi = -dzi * kHomeZ * boneAnchor * (1 + dzi * dzi * 140.0);
 
             // 4-neighbor Laplacian coupling
             let lapX = 0, lapY = 0, lapZ = 0;
@@ -593,8 +603,7 @@
             const py = this.restY[idx] + this.dy[idx];
 
             if (state.mode === 'pet') {
-              let dragW = 0;
-              let indentW = 0;
+              let invUnion = 1.0;
               let bulgeX = 0;
               let bulgeY = 0;
 
@@ -603,108 +612,105 @@
                 const rx = px - pad.x;
                 const ry = py - pad.y;
                 const d2 = rx * rx + ry * ry;
-                if (d2 > pad.r * pad.r * 5.2) continue;
+                if (d2 > pad.r * pad.r * 4.8) continue;
                 const g = Math.exp(-d2 * pad.inv2R2) * pad.w;
-                dragW += g;
-                indentW += g;
+                invUnion *= (1.0 - Math.min(0.95, g));
 
-                // Subtle outward skin-bulge rim around palm pressure
+                // Very subtle tissue displacement rim right under firm palm pressure
                 const dist = Math.sqrt(d2) + 1e-4;
-                const rim = (dist / pad.r) * g;
+                const rim = (dist / pad.r) * g * 0.45;
                 bulgeX += (rx / dist) * rim;
                 bulgeY += (ry / dist) * rim;
               }
 
-              if (dragW > 0.002) {
-                // Tangential skin friction dragging skin smoothly in stroke direction
-                const dragGain = (16.5 + 14.0 * pForce) * soft;
-                this.fx[idx] += vLocalX * dragW * dragGain;
-                this.fy[idx] += vLocalY * dragW * dragGain;
+              const contactW = 1.0 - invUnion;
+              if (contactW > 0.004) {
+                // Realistic skin friction dragging soft tissue smoothly in stroke direction
+                const dragGain = (9.5 + 11.5 * pForce) * soft;
+                this.fx[idx] += vLocalX * contactW * dragGain;
+                this.fy[idx] += vLocalY * contactW * dragGain;
 
-                // Soft volume-preserving rim push under pressure
-                const bulgeGain = 1.9 * pForce * soft;
+                // Subtle rim spread under firm touch (never crater-like)
+                const bulgeGain = 0.65 * pForce * soft;
                 this.fx[idx] += bulgeX * bulgeGain;
                 this.fy[idx] += bulgeY * bulgeGain;
 
-                // Realistic inward Z-depression beneath the hand
-                const targetIndent = -0.115 * Math.min(1.5, indentW) * pForce * soft;
-                this.fz[idx] += (targetIndent - this.dz[idx]) * 42.0;
+                // Millimeter-scale realistic tissue indentation beneath palm/fingers
+                const targetIndent = -0.036 * contactW * pForce * soft;
+                this.fz[idx] += (targetIndent - this.dz[idx]) * 48.0;
               }
             } else if (state.mode === 'squish') {
               const pad = pads[0];
               const rx = px - pad.x;
               const ry = py - pad.y;
               const d2 = rx * rx + ry * ry;
-              if (d2 < pad.r * pad.r * 6.0) {
+              if (d2 < pad.r * pad.r * 5.2) {
                 const g = Math.exp(-d2 * pad.inv2R2);
                 const dist = Math.sqrt(d2) + 1e-4;
 
-                // Pinch skin inward toward hand center when pressing + strong elastic drag!
-                const pinchStrength = (contact.down ? 14.5 : 3.2) * pForce * soft;
+                // Controlled cheek pinch / massage respecting bone underneath
+                const pinchStrength = (contact.down ? 8.2 : 1.5) * pForce * soft;
                 this.fx[idx] -= (rx / dist) * (dist / pad.r) * g * pinchStrength;
                 this.fy[idx] -= (ry / dist) * (dist / pad.r) * g * pinchStrength;
 
-                // Strong skin grab/pull with hand motion
-                const grabGain = (contact.down ? 44.0 : 14.0) * pForce * soft;
+                // Firm skin grab/pull with hand motion
+                const grabGain = (contact.down ? 25.0 : 8.0) * pForce * soft;
                 this.fx[idx] += vLocalX * g * grabGain;
                 this.fy[idx] += vLocalY * g * grabGain;
 
-                // Slight forward puff between pinched fingers!
-                const zSquish = (contact.down ? 0.085 : -0.04) * g * pForce * soft;
-                this.fz[idx] += (zSquish - this.dz[idx]) * 36.0;
+                // Subtle tissue puff between fingers when pinching
+                const zSquish = (contact.down ? 0.032 : -0.016) * g * pForce * soft;
+                this.fz[idx] += (zSquish - this.dz[idx]) * 42.0;
               }
             } else if (state.mode === 'boop') {
               const pad = pads[0];
               const rx = px - pad.x;
               const ry = py - pad.y;
               const d2 = rx * rx + ry * ry;
-              if (d2 < pad.r * pad.r * 6.0) {
+              if (d2 < pad.r * pad.r * 5.2) {
                 const g = Math.exp(-d2 * pad.inv2R2);
                 const dist = Math.sqrt(d2) + 1e-4;
-                const pushGain = 7.5 * pForce * soft;
-                this.fx[idx] += (rx / dist) * (dist / pad.r) * g * pushGain + vLocalX * g * 18.0 * soft;
-                this.fy[idx] += (ry / dist) * (dist / pad.r) * g * pushGain + vLocalY * g * 18.0 * soft;
-                const targetZ = -0.18 * g * pForce * soft;
-                this.fz[idx] += (targetZ - this.dz[idx]) * 52.0;
+                const pushGain = 3.2 * pForce * soft;
+                this.fx[idx] += (rx / dist) * (dist / pad.r) * g * pushGain + vLocalX * g * 9.5 * soft;
+                this.fy[idx] += (ry / dist) * (dist / pad.r) * g * pushGain + vLocalY * g * 9.5 * soft;
+                const targetZ = -0.062 * g * pForce * soft;
+                this.fz[idx] += (targetZ - this.dz[idx]) * 56.0;
               }
             }
           }
 
-          // 3. Whole-Head Compliance Forces (Headpats, Cheek Lean, Bobbing)
+          // 3. Natural Rigid-Skull + Neck Kinematics (No cartoon skull-ballooning!)
           const b = this.bounds;
           const headCxLocal = b.cx * 2 - 1;
           const headCyLocal = 1 - b.cy * 2;
           const relX = contact.localX - headCxLocal;
           const relY = contact.localY - headCyLocal;
 
-          // Pressing or petting the upper crown squashes the whole head!
-          const crownFactor = Math.max(0, Math.min(1, (relY + 0.15) / 0.7));
+          // Pressing the crown dips the head gently on the neck (tiny cushion squash, mostly rigid yield)
+          const crownFactor = Math.max(0, Math.min(1, (relY + 0.10) / 0.72));
           const downwardStroke = Math.max(0, -contact.velLocalY);
-          const squashForce =
-            (crownFactor * pForce * 3.8 + downwardStroke * crownFactor * 2.2) *
-            (state.mode === 'pet' ? 1.0 : 0.55);
+          const subtleCushion = (crownFactor * pForce * 0.42 + downwardStroke * crownFactor * 0.25);
+          this.rig.vsquash += subtleCushion * h * 2.2;
 
-          this.rig.vsquash += squashForce * h * 4.5;
+          // Gentle head translation/yield on the neck
+          const swayGain = state.mode === 'squish' && contact.down ? 1.15 : 0.72;
+          this.rig.vtx += (contact.velLocalX * swayGain - relX * (contact.down ? 0.22 : 0.04)) * pForce * h * 1.1;
+          this.rig.vty += (contact.velLocalY * swayGain - crownFactor * (contact.down ? 0.55 : 0.14)) * pForce * h * 1.05;
 
-          // Horizontal stroke & off-center pressure gently tilt and nudge the head
-          const swayGain = state.mode === 'squish' && contact.down ? 2.8 : 1.5;
-          this.rig.vtx += contact.velLocalX * pForce * swayGain * h * 1.4;
-          this.rig.vty += contact.velLocalY * pForce * swayGain * h * 1.1;
-
-          // Torque: stroking right on top tilts head clockwise (-rot); pushing left/right tilts naturally
+          // Natural head tilt torque (stroking right on crown tilts head clockwise)
           const torque =
-            -contact.velLocalX * relY * 2.2 * pForce -
-            relX * pForce * (contact.down ? 0.95 : 0.25);
-          this.rig.vrot += torque * h * 3.2;
+            -contact.velLocalX * relY * 1.15 * pForce -
+            relX * pForce * (contact.down ? 0.52 : 0.12);
+          this.rig.vrot += torque * h * 2.2;
 
-          // Subtle 3D head turn (yaw/pitch) leaning softly into petting
-          this.rig.vyaw += (relX * pForce * 0.45 + contact.velLocalX * 0.65) * h * 2.2;
-          this.rig.vpitch += (relY * pForce * 0.35 + contact.velLocalY * 0.55) * h * 2.2;
+          // Subtle lifelike 3D head turn (yaw/pitch) yielding slightly under palm pressure
+          this.rig.vyaw += (contact.velLocalX * 0.42 - relX * pForce * (contact.down ? 0.32 : 0.08)) * h * 1.8;
+          this.rig.vpitch += (contact.velLocalY * 0.36 - relY * pForce * (contact.down ? 0.26 : 0.06)) * h * 1.8;
         }
 
         // 4. Integrate Per-Vertex Mesh Dynamics
-        const dampXYFactor = Math.max(0.75, 1 - dampingXY * h);
-        const dampZFactor = Math.max(0.75, 1 - dampingZ * h);
+        const dampXYFactor = Math.max(0.65, 1 - dampingXY * h);
+        const dampZFactor = Math.max(0.65, 1 - dampingZ * h);
 
         for (let idx = 0; idx < VERT_COUNT; idx++) {
           this.vx[idx] = (this.vx[idx] + this.fx[idx] * h) * dampXYFactor;
@@ -715,36 +721,39 @@
           let ndy = this.dy[idx] + this.vy[idx] * h;
           let ndz = this.dz[idx] + this.vz[idx] * h;
 
-          // Smooth asymptotic safety clamp (skin can stretch plenty without ever inverting triangles)
-          const maxXY = 0.28;
+          // Physiological displacement envelope (bone areas stay crisp, soft cheeks give naturally)
+          const softFactor = 0.28 + 0.72 * this.softness[idx];
+          const maxXY = 0.095 * softFactor * Math.min(1.5, softMult);
           const magXY = Math.hypot(ndx, ndy);
           if (magXY > maxXY) {
             const sClamp = maxXY / magXY;
             ndx *= sClamp;
             ndy *= sClamp;
           }
-          ndz = Math.max(-0.24, Math.min(0.18, ndz));
+          const maxZIn = -0.068 * softFactor * Math.min(1.5, softMult);
+          const maxZOut = 0.036 * softFactor * Math.min(1.5, softMult);
+          ndz = Math.max(maxZIn, Math.min(maxZOut, ndz));
 
           this.dx[idx] = ndx;
           this.dy[idx] = ndy;
           this.dz[idx] = ndz;
         }
 
-        // 5. Integrate Whole-Head Spring-Damper Rig
-        const rigSpring = 64 * (0.7 + 0.3 * bounce);
-        const rigDamp = 10.5 - (bounce - 1.0) * 2.5;
+        // 5. Integrate Whole-Head Spring-Damper Rig (realistic head mass + critically damped neck)
+        const rigSpring = 44 * (0.75 + 0.25 * bounce);
+        const rigDamp = Math.max(9.5, 13.0 - (bounce - 1.0) * 2.4);
         const stepSpring = (valKey, velKey, k, d, clampMin, clampMax) => {
           const acc = -this.rig[valKey] * k - this.rig[velKey] * d;
           this.rig[velKey] += acc * h;
           this.rig[valKey] = Math.max(clampMin, Math.min(clampMax, this.rig[valKey] + this.rig[velKey] * h));
         };
 
-        stepSpring('tx', 'vtx', rigSpring, rigDamp, -0.16, 0.16);
-        stepSpring('ty', 'vty', rigSpring, rigDamp, -0.14, 0.14);
-        stepSpring('rot', 'vrot', rigSpring * 0.9, rigDamp * 0.95, -0.22, 0.22);
-        stepSpring('squash', 'vsquash', rigSpring * 1.15, rigDamp * 0.9, -0.12, 0.20);
-        stepSpring('yaw', 'vyaw', rigSpring * 0.85, rigDamp, -0.22, 0.22);
-        stepSpring('pitch', 'vpitch', rigSpring * 0.85, rigDamp, -0.20, 0.20);
+        stepSpring('tx', 'vtx', rigSpring, rigDamp, -0.075, 0.075);
+        stepSpring('ty', 'vty', rigSpring, rigDamp, -0.075, 0.060);
+        stepSpring('rot', 'vrot', rigSpring * 0.9, rigDamp * 0.98, -0.11, 0.11);
+        stepSpring('squash', 'vsquash', rigSpring * 1.6, rigDamp * 1.15, -0.012, 0.024);
+        stepSpring('yaw', 'vyaw', rigSpring * 0.85, rigDamp, -0.12, 0.12);
+        stepSpring('pitch', 'vpitch', rigSpring * 0.85, rigDamp, -0.11, 0.11);
       }
 
       this.buildRenderGeometry();
@@ -753,13 +762,13 @@
     buildRenderGeometry() {
       const r = this.rig;
       // Subtle organic idle breathing
-      const breath = Math.sin(state.time * 1.85) * 0.0045;
+      const breath = Math.sin(state.time * 1.75) * 0.0022;
       const squash = r.squash - breath;
       const scaleY = 1.0 - squash;
-      const scaleX = 1.0 + squash * 0.62; // volume preservation!
+      const scaleX = 1.0 + squash * 0.18; // skull stays rigid, no balloon widening!
       const cosR = Math.cos(r.rot);
       const sinR = Math.sin(r.rot);
-      const pivotY = -0.58; // head pivots slightly near neck/chin base for natural headpat squash
+      const pivotY = -0.68; // head pivots naturally from the neck base
 
       for (let idx = 0; idx < VERT_COUNT; idx++) {
         // Local deformed coordinates
@@ -767,14 +776,14 @@
         let ly = this.restY[idx] + this.dy[idx];
         let lz = this.baseZ[idx] + this.dz[idx];
 
-        // Apply whole-head squash around lower neck pivot
+        // Apply subtle cushion scale around neck pivot
         lx *= scaleX;
         ly = (ly - pivotY) * scaleY + pivotY;
 
         // Subtle 3D yaw/pitch perspective foreshortening
-        const px = lx + lz * r.yaw * 0.65;
-        const py = ly + lz * r.pitch * 0.55;
-        const pz = lz - lx * r.yaw * 0.28 - ly * r.pitch * 0.25;
+        const px = lx + lz * r.yaw * 0.52;
+        const py = ly + lz * r.pitch * 0.44;
+        const pz = lz - lx * r.yaw * 0.22 - ly * r.pitch * 0.20;
 
         // Apply whole-head rotation & translation
         const rx = px * cosR - py * sinR + r.tx;
@@ -788,7 +797,7 @@
         // Strain metric for subtle highlight / wireframe heatmap
         this.strains[idx] = Math.min(
           1.0,
-          Math.hypot(this.dx[idx], this.dy[idx]) * 5.2 + Math.abs(this.dz[idx]) * 6.5
+          Math.hypot(this.dx[idx], this.dy[idx]) * 11.5 + Math.abs(this.dz[idx]) * 12.0
         );
       }
 
@@ -807,12 +816,12 @@
 
           const tx = this.positions[pR] - this.positions[pL];
           const ty = this.positions[pR + 1] - this.positions[pL + 1];
-          const tz = (this.positions[pR + 2] - this.positions[pL + 2]) * 3.1;
+          const tz = (this.positions[pR + 2] - this.positions[pL + 2]) * 1.9;
 
           // Note: j increases downward (Y decreases), so U -> D points in -Y; invert for +Y tangent
           const bx = this.positions[pU] - this.positions[pD];
           const by = this.positions[pU + 1] - this.positions[pD + 1];
-          const bz = (this.positions[pU + 2] - this.positions[pD + 2]) * 3.1;
+          const bz = (this.positions[pU + 2] - this.positions[pD + 2]) * 1.9;
 
           // Cross product T x B gives outward +Z normal
           let nx = ty * bz - tz * by;
@@ -932,23 +941,23 @@
           vec3 H = normalize(L + V);
 
           float diff = dot(N, L);
-          // Keep original photo lighting intact, modulate with deformed 3D normal changes
-          float lighting = 0.84 + 0.28 * diff;
+          // Subtle photorealistic normal shading (no plastic dent look)
+          float lighting = 0.90 + 0.16 * diff;
 
-          // Subtle skin specular sheen that shifts dynamically as cheeks/forehead deform
-          float spec = pow(max(dot(N, H), 0.0), 20.0) * 0.11;
+          // Gentle skin sheen that tracks micro-deformations naturally
+          float spec = pow(max(dot(N, H), 0.0), 24.0) * 0.055;
 
-          // Soft ambient occlusion in pressed skin creases (negative dz / high curvature)
-          float creaseAO = 1.0 - clamp(-vLocalPos.z * 0.35 + vStrain * 0.075, 0.0, 0.16);
+          // Subtle ambient occlusion in pressed skin folds
+          float creaseAO = 1.0 - clamp(-vLocalPos.z * 0.18 + vStrain * 0.045, 0.0, 0.09);
 
           vec3 color = texColor.rgb * lighting * creaseAO + vec3(1.0, 0.95, 0.9) * spec;
 
           // Soft realistic contact shadow cast by the hand onto the face contour
           if (uHandPressure > 0.01) {
             float dHand = length(vLocalPos.xy - uHandPos);
-            float shadowRadius = mix(0.42, 0.28, clamp(uHandPressure, 0.0, 1.0));
+            float shadowRadius = mix(0.40, 0.27, clamp(uHandPressure, 0.0, 1.0));
             float shadowMask = exp(-(dHand * dHand) / (2.0 * shadowRadius * shadowRadius));
-            float shadowStrength = clamp(uHandPressure, 0.0, 1.2) * 0.16;
+            float shadowStrength = clamp(uHandPressure, 0.0, 1.1) * 0.13;
             color *= (1.0 - shadowMask * shadowStrength);
           }
 
@@ -1721,27 +1730,26 @@
     const isTouching = p.inside && !p.overUI && aNear > 0.14;
     p.touchingFace = isTouching;
 
-    // Determine contact pressure (auto-gentle on hover if enabled, stronger when LPM held)
+    // Determine contact pressure (light natural hover stroke, firmer palm press on LPM)
     let targetPressure = 0;
     if (isTouching) {
       if (p.down) {
-        targetPressure = 1.15;
+        targetPressure = 0.95;
       } else if (state.hoverPet && state.mode !== 'boop') {
-        // Gentle automatic petting when gliding over the face!
-        const moveBoost = Math.min(0.45, p.speed / 950);
-        targetPressure = 0.36 + moveBoost;
+        const moveBoost = Math.min(0.28, p.speed / 1200);
+        targetPressure = 0.22 + moveBoost;
       } else if (state.hoverPet && state.mode === 'boop') {
-        targetPressure = 0.22;
+        targetPressure = 0.14;
       }
     }
 
-    const pSmooth = 1 - Math.exp(-18 * dt);
+    const pSmooth = 1 - Math.exp(-16 * dt);
     p.pressure += (targetPressure - p.pressure) * pSmooth;
 
     // Convert pointer velocity to normalized face-local units/s
     const invHalf = 2 / Math.max(1, state.faceSize);
-    const velLocalX = Math.max(-5.5, Math.min(5.5, p.vx * invHalf));
-    const velLocalY = Math.max(-5.5, Math.min(5.5, -p.vy * invHalf)); // Y-up in local space
+    const velLocalX = Math.max(-3.6, Math.min(3.6, p.vx * invHalf));
+    const velLocalY = Math.max(-3.6, Math.min(3.6, -p.vy * invHalf)); // Y-up in local space
 
     const contact = {
       active: p.pressure > 0.02,
